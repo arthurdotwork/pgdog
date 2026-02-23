@@ -92,6 +92,7 @@ pub enum DataType {
     #[default]
     Bigint,
     Uuid,
+    UuidV7,
     Vector,
     Varchar,
 }
@@ -443,5 +444,16 @@ mod test {
 
         // Unmapped value returns None when no default
         assert_eq!(list.shard(&FlexibleType::Integer(999)).unwrap(), None);
+    }
+
+    #[test]
+    fn test_uuid_v7_config_deserializes() {
+        let toml_str = r#"
+        database = "prod"
+        column = "id"
+        data_type = "uuid_v7"
+        "#;
+        let table: ShardedTable = toml::from_str(toml_str).unwrap();
+        assert_eq!(table.data_type, DataType::UuidV7);
     }
 }

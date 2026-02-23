@@ -3,7 +3,7 @@
 use sha1::{Digest, Sha1};
 use uuid::Uuid;
 
-use super::{bigint, uuid, varchar};
+use super::{bigint, uuid, uuid_v7, varchar};
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Hasher {
@@ -23,6 +23,13 @@ impl Hasher {
         match self {
             Hasher::Postgres => uuid(value),
             Hasher::Sha1 => Self::sha1(value.as_bytes()),
+        }
+    }
+
+    pub fn uuid_v7(&self, value: Uuid) -> u64 {
+        match self {
+            Hasher::Postgres => uuid_v7(value),
+            Hasher::Sha1 => Self::sha1(&value.as_bytes()[8..16]),
         }
     }
 
@@ -63,5 +70,15 @@ mod test {
             let shard = hash % 12;
             assert_eq!(shard as u64, *expected as u64);
         }
+    }
+    #[test]
+    fn test_uuid_v7_sha1_hasher() {
+        let uuid = Uuid::parse_str("018e3a5f-1234-7abc-8def-112233445566").unwrap();
+        let h1 = Hasher::Sha1.uuid_v7(uuid);
+        let h2 = Hasher::Sha1.uuid_v7(uuid);
+        assert_eq!(h1, h2); // Deterministic
+                            // Sha1 should also use only rand_b
+        let uuid2 = Uuid::parse_str("aaaaaaaa-bbbb-7abc-8def-112233445566").unwrap();
+        assert_eq!(Hasher::Sha1.uuid_v7(uuid), Hasher::Sha1.uuid_v7(uuid2));
     }
 }

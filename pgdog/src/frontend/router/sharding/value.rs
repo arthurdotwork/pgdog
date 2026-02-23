@@ -99,6 +99,11 @@ impl<'a> Value<'a> {
                 Data::Integer(_) => false,
             },
 
+            DataType::UuidV7 => match self.data {
+                Data::Text(text) => Uuid::from_str(text).is_ok(),
+                Data::Binary(data) => data.len() == 16,
+                Data::Integer(_) => false,
+            },
             _ => false,
         }
     }
@@ -174,6 +179,12 @@ impl<'a> Value<'a> {
             DataType::Uuid => match self.data {
                 Data::Text(text) => Ok(Some(hasher.uuid(Uuid::from_str(text)?))),
                 Data::Binary(data) => Ok(Some(hasher.uuid(Uuid::from_bytes(data.try_into()?)))),
+                Data::Integer(_) => Ok(None),
+            },
+
+            DataType::UuidV7 => match self.data {
+                Data::Text(text) => Ok(Some(hasher.uuid_v7(Uuid::from_str(text)?))),
+                Data::Binary(data) => Ok(Some(hasher.uuid_v7(Uuid::from_bytes(data.try_into()?)))),
                 Data::Integer(_) => Ok(None),
             },
 

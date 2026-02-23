@@ -10,7 +10,7 @@ tracing = "0.1"
 thiserror = "2"
 toml = "0.8"
 url = "2"
-uuid = { version = "1", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 rand = "*"
 pgdog-vector = { path = "../pgdog-vector" }
 once_cell = "*"

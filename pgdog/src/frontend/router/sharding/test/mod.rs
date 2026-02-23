@@ -464,3 +464,54 @@ async fn test_shard_by_list_with_default() {
 
     server.execute("ROLLBACK").await.unwrap();
 }
+
+#[tokio::test]
+async fn test_shard_by_uuid_v7_hash() {
+    let mut server = test_server().await;
+
+    // Generate 50 UUID V7 values
+    let uuids: Vec<uuid::Uuid> = (0..50).map(|_| uuid::Uuid::now_v7()).collect();
+
+    let mut queries = vec![
+        Query::new("BEGIN"),
+        Query::new("CREATE TABLE test_shard_uuid_v7 (id UUID) PARTITION BY HASH(id)"),
+        Query::new("CREATE TABLE test_shard_uuid_v7_0 PARTITION OF test_shard_uuid_v7 FOR VALUES WITH (modulus 3, remainder 0)"),
+        Query::new("CREATE TABLE test_shard_uuid_v7_1 PARTITION OF test_shard_uuid_v7 FOR VALUES WITH (modulus 3, remainder 1)"),
+        Query::new("CREATE TABLE test_shard_uuid_v7_2 PARTITION OF test_shard_uuid_v7 FOR VALUES WITH (modulus 3, remainder 2)"),
+    ];
+    for uuid in &uuids {
+        queries.push(Query::new(format!(
+            "INSERT INTO test_shard_uuid_v7 (id) VALUES ('{}')",
+            uuid
+        )));
+    }
+    server.execute_batch(&queries).await.unwrap();
+
+    // Configure a ShardedTable with uuid_v7 data type
+    let mut table = ShardedTable::default();
+    table.data_type = DataType::UuidV7;
+
+    // Verify PgDog's uuid_v7 routing is self-consistent and distributes well
+    // NOTE: PgDog's uuid_v7 intentionally does NOT match Postgres PARTITION BY HASH
+    // because Postgres hashes all 16 bytes while PgDog hashes only bytes 8-15.
+    let mut shard_counts = [0usize; 3];
+    for uuid in &uuids {
+        let uuid_str = uuid.to_string();
+        let context = ContextBuilder::new(&table)
+            .data(uuid_str.as_str())
+            .shards(3)
+            .build()
+            .unwrap();
+        let shard = context.apply().unwrap();
+        match shard {
+            Shard::Direct(s) => shard_counts[s] += 1,
+            _ => panic!("expected direct shard"),
+        }
+    }
+    // Verify all shards got some data (probabilistic but very likely with 50 UUIDs)
+    for (i, count) in shard_counts.iter().enumerate() {
+        assert!(*count > 0, "shard {} got no data from 50 UUID V7 values", i);
+    }
+
+    server.execute("ROLLBACK").await.unwrap();
+}
